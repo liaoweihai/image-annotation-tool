@@ -1,0 +1,41 @@
+{
+  "name": "image-annotation-tool",
+  "version": "1.0.0",
+  "description": "跨平台图像标注工具",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "debug": "electron . --show-devtools",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:all": "electron-builder --mac --win"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "23.6.0"
+  },
+  "build": {
+    "productName": "图像标注工具",
+    "appId": "com.sxgysegg.image-annotation-tool",
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["zip", "dir"]
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "files": [
+      "src/**/*",
+      "main.js",
+      "node_modules/**/*"
+    ]
+  },
+  "dependencies": {
+    "jszip": "^3.10.1"
+  }
+}

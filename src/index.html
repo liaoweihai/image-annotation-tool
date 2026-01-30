@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图像标注工具</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- CSP for Electron security -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline';">
+</head>
+<body>
+    <div class="container">
+        <!-- 顶部栏 -->
+        <div class="header">
+            <div class="logo">◢ 图像标注工具</div>
+            <div class="header-actions">
+                <button class="btn" id="importBtn">导入图片</button>
+                <button class="btn" id="importZipBtn">导入项目包</button>
+                <button class="btn btn-danger" id="clearBtn">清空所有</button>
+                <button class="btn btn-primary" id="exportBtn">导出压缩包</button>
+            </div>
+        </div>
+
+        <!-- 左侧图片列表 -->
+        <div class="left-panel">
+            <div class="panel-header" id="imageListHeader">图片列表 (0)</div>
+            <div class="image-list" id="imageList"></div>
+        </div>
+
+        <!-- 中间画布区域 -->
+        <div class="canvas-area">
+            <div class="canvas-toolbar">
+                <div class="tool-group">
+                    <button class="btn active" id="modeRectBtn" title="绘制矩形 (R)">矩形模式</button>
+                    <button class="btn" id="modePointBtn" title="绘制点位 (P)">点位模式</button>
+                </div>
+                <div class="tool-group">
+                    <button class="btn" id="undoBtn" title="撤销 (Ctrl+Z)">↺</button>
+                    <button class="btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)">↻</button>
+                </div>
+                <div class="tool-group">
+                    <button class="btn" id="zoomInBtn" title="放大 (+)">放大 +</button>
+                    <button class="btn" id="zoomOutBtn" title="缩小 (-)">缩小 -</button>
+                    <button class="btn" id="resetZoomBtn" title="重置缩放 (0)">重置</button>
+                </div>
+                <div class="tool-group">
+                    <button class="btn" id="cropBtn" title="裁剪图片 (C)">✂ 裁剪</button>
+                    <button class="btn" id="restoreBtn" title="恢复原图" style="display: none;">↺ 恢复</button>
+                </div>
+                
+                <!-- 裁剪操作栏 (默认隐藏) -->
+                <div class="tool-group" id="cropActions" style="display: none;">
+                    <button class="btn" id="confirmCropBtn" style="color: #00ff88;">✔ 确认裁剪</button>
+                    <button class="btn" id="cancelCropBtn" style="color: #ff4444;">✖ 取消</button>
+                </div>
+
+                <div class="tool-group" style="margin-left: auto;">
+                    <button class="btn btn-danger" id="clearCurrentBtn">清空当前标注</button>
+                </div>
+                <span style="color: #88ffcc; font-size: 12px; margin-left: 10px;">缩放: <span id="zoomLevel">100%</span></span>
+            </div>
+            <div class="canvas-container" id="canvasContainer">
+                <div class="canvas-wrapper" id="canvasWrapper" style="display: none;">
+                    <img id="imageDisplay" alt="图片">
+                    <canvas id="annotationCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧面板 - 标注列表 -->
+        <div class="right-panel">
+            <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <span>标注列表</span>
+                <button class="btn" id="settingsBtn" style="padding: 4px 8px; font-size: 10px;">设置</button>
+            </div>
+            <div class="image-list" id="annotationList">
+                <!-- 标注项将在这里动态生成 -->
+            </div>
+        </div>
+
+        <!-- 底部状态栏 -->
+        <div class="footer">
+            <div class="status-text" id="statusText">就绪 - 请导入图片开始标注</div>
+            <div class="status-text" id="mousePos">X: 0, Y: 0</div>
+        </div>
+    </div>
+
+    <!-- 全局设置模态框 -->
+    <div class="modal" id="settingsModal">
+        <div class="modal-content">
+            <div class="modal-title">全局设置</div>
+            <div class="modal-body">
+                <div class="settings-section" style="border: none; padding: 0;">
+                    <div class="settings-title">矩形框设置</div>
+                    <div class="setting-item">
+                        <label class="setting-label">边框颜色</label>
+                        <input type="color" id="rectColor" value="#ff0000">
+                    </div>
+                    <div class="setting-item">
+                        <label class="setting-label">边框宽度 (px)</label>
+                        <input type="number" id="rectWidth" value="2" min="1" max="10">
+                    </div>
+                </div>
+
+                <div class="settings-section" style="border: none; padding: 0; margin-top: 20px;">
+                    <div class="settings-title">点位设置</div>
+                    <div class="setting-item">
+                        <label class="setting-label">点位颜色 (默认红色)</label>
+                        <input type="color" id="pointColor" value="#ff0000">
+                    </div>
+                    <div class="setting-item">
+                        <label class="setting-label">点位大小 (px)</label>
+                        <input type="number" id="pointSize" value="5" min="3" max="20">
+                    </div>
+                </div>
+
+                <div class="settings-section" style="border: none; padding: 0; margin-top: 20px;">
+                    <div class="settings-title">辅助与吸附</div>
+                    <div class="setting-item">
+                        <label class="setting-label">
+                            <input type="checkbox" id="showGrid"> 显示网格
+                        </label>
+                    </div>
+                    <div class="setting-item">
+                        <label class="setting-label">
+                            <input type="checkbox" id="snapToGrid"> 吸附到网格
+                        </label>
+                    </div>
+                    <div class="setting-item">
+                        <label class="setting-label">网格大小 (px)</label>
+                        <input type="number" id="gridSize" value="50" min="10" max="200" step="10">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" id="closeSettingsBtn">完成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 点位类型选择模态框 -->
+    <div class="modal" id="pointModal">
+        <div class="modal-content">
+            <div class="modal-title">选择点位类型</div>
+            <div class="modal-body">
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="pointType" value="4" checked>
+                        <span>数值点 (需要输入数值)</span>
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="pointType" value="5">
+                        <span>圆心点</span>
+                    </label>
+                </div>
+                <div id="valueInputContainer" style="margin-top: 15px;">
+                    <label class="setting-label">数值 (可为负数)</label>
+                    <input type="number" id="pointValue" step="0.1" value="0" placeholder="输入数值...">
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn" id="cancelPointBtn">取消</button>
+                <button class="btn btn-primary" id="confirmPointBtn">确认</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认导出模态框 -->
+    <div class="modal" id="exportModal">
+        <div class="modal-content">
+            <div class="modal-title">确认导出</div>
+            <div class="modal-body">
+                <div id="exportMessage"></div>
+                <div style="margin-top: 15px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);">
+                    <label style="display: flex; align-items: center; cursor: pointer; color: #88ffcc;">
+                        <input type="checkbox" id="exportAnnotatedImage" checked style="width: auto; margin-right: 10px;">
+                        导出标注后的图片 (annotated.jpg)
+                    </label>
+                    <div style="font-size: 11px; color: #666; margin-left: 22px; margin-top: 4px;">如果不勾选，将只导出原图和标注数据JSON (体积更小)</div>
+                </div>
+                    <div style="margin-top: 15px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <div style="color: #88ffcc; margin-bottom: 8px;">导出类型</div>
+                        <div class="radio-group">
+                            <label class="radio-item">
+                                <input type="radio" name="exportType" value="custom" checked>
+                                <span>自定义（保留现有结构）</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="exportType" value="voc">
+                                <span>VOC 格式（XML 文件）</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="exportType" value="yolo">
+                                <span>YOLO 格式（文本文件）</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="exportType" value="coco">
+                                <span>COCO 格式（JSON 文件）</span>
+                            </label>
+                        </div>
+                        <div style="font-size: 11px; color: #666; margin-top: 6px;">传统格式仅输出矩形框；点位数据不包含在这些格式中。</div>
+                    </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn" id="cancelExportBtn">取消</button>
+                <button class="btn btn-primary" id="confirmExportBtn">确认导出</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认清空模态框 -->
+    <div class="modal" id="clearModal">
+        <div class="modal-content">
+            <div class="modal-title">⚠ 确认删除</div>
+            <div class="modal-body">确定要删除所有已导入的图片吗？此操作无法撤销。</div>
+            <div class="modal-actions">
+                <button class="btn" id="cancelClearBtn">取消</button>
+                <button class="btn btn-danger" id="confirmClearBtn">确认删除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载动画 -->
+    <div class="loading-overlay" id="loading">
+        <div class="loading-content">
+            <div class="loading-spinner"></div>
+            <div class="loading-text" id="loadingText">正在处理...</div>
+            <div class="progress-container">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-percent" id="progressPercent">0%</div>
+        </div>
+    </div>
+
+    <script src="renderer.js"></script>
+</body>
+</html>
